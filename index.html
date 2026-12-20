@@ -4,21 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>드론 비행 시뮬레이터</title>
-<meta name="description" content="브라우저에서 쿼드콥터 드론을 3D로 조종하는 비행 시뮬레이터입니다.">
+<meta name="claude:search" content="브라우저에서 쿼드콥터 드론을 3D로 조종하는 비행 시뮬레이터입니다. 키보드나 터치 조이스틱으로 이륙, 비행, 착륙하고 자세·고도유지·GPS 위치유지·자동 웨이포인트 모드를 바꿔 볼 수 있습니다. 바람과 돌풍, 탑재 중량, 배터리 소모가 비행에 반영되며 고도·속도 그래프와 모터 출력이 실시간으로 표시됩니다. 링 통과 코스가 있는 드론 비행 게임이자 쿼드콥터 물리 시뮬레이션입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1114);--ink:light-dark(#111418,#eef1f4);--mut:light-dark(#5b636d,#9aa3ad);--line:light-dark(#e3e6ea,#262a30);--panel:light-dark(#f6f7f9,#171a1f);--acc:#e0362c;--sky:#2b7bd6;--ok:#1f9d55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
 h1,h2{line-height:1.1;margin:0}
 button,select,input{font:inherit;color:inherit}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
 header{background:var(--acc);color:#fff}
 header .in{max-width:1400px;margin:auto;padding:14px 20px;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline;justify-content:space-between}
 header h1{font-size:clamp(24px,3.4vw,38px);font-weight:700}
 header p{margin:0;font-size:15px;opacity:.92}
+</style>
+<header><div class="in">
+  <h1>드론 비행 시뮬레이터</h1>
+  <p>쿼드콥터 물리 · 바람 · 배터리 · 자동비행을 직접 조종해 보세요</p>
+</div></header>
+
+<style>
 .app{max-width:1400px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}}
 #view{position:relative;height:min(74vh,760px);min-height:420px;background:#9cc9ee;overflow:hidden;touch-action:none}
@@ -33,6 +46,7 @@ header p{margin:0;font-size:15px;opacity:.92}
 #windHud i{position:absolute;inset:6px;display:block}
 #windHud i::before{content:"";position:absolute;left:50%;top:2px;width:3px;height:26px;margin-left:-1.5px;background:#fff;border-radius:2px}
 #windHud i::after{content:"";position:absolute;left:50%;top:0;margin-left:-6px;border:6px solid transparent;border-bottom:9px solid #fff;border-top:0}
+#windHud em{position:absolute;top:-2px;font-style:normal;font-size:10px;opacity:.8}
 #msg{inset:0;display:none;place-items:center;text-align:center;background:rgba(17,20,24,.35)}
 #msg div{background:var(--acc);padding:16px 26px;border-radius:10px;font-size:20px;font-weight:700}
 #msg small{display:block;font-size:14px;font-weight:400;margin-top:4px}
@@ -47,6 +61,30 @@ header p{margin:0;font-size:15px;opacity:.92}
 #camBtns button{border:0;background:transparent;color:#fff;padding:6px 12px;border-radius:7px;min-height:36px;cursor:pointer;font-size:14px}
 #camBtns button[aria-pressed=true]{background:#fff;color:#111}
 #loading{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:18px}
+</style>
+<main class="app">
+<div id="view">
+  <div id="loading">3D 엔진 불러오는 중…</div>
+  <div class="hud" id="tele">
+    <div><span>고도</span><b id="tAlt">0.0 m</b></div>
+    <div><span>속도</span><b id="tSpd">0.0 m/s</b></div>
+    <div><span>배터리</span><b id="tBat">100%</b></div>
+    <div><span>방위</span><b id="tHdg">000°</b></div>
+  </div>
+  <div class="hud" id="ringInfo"><span>링 코스</span><b id="rCount">0 / 5</b><span id="rTime">—</span></div>
+  <div class="hud" id="windHud"><i id="windArrow"></i><span id="windTxt">0 m/s</span></div>
+  <div id="camBtns" role="group" aria-label="카메라">
+    <button data-cam="chase" aria-pressed="true">추적</button>
+    <button data-cam="fpv" aria-pressed="false">FPV</button>
+    <button data-cam="top" aria-pressed="false">위에서</button>
+  </div>
+  <div class="hud" id="keys">W/S 상승·하강 · A/D 회전<br>↑↓ 전진·후진 · ←→ 좌우 이동<br>T 이륙 · L 착륙 · R 리셋 · C 카메라</div>
+  <div class="stick" id="stL"><div class="k"></div><small>상승·회전</small></div>
+  <div class="stick" id="stR"><div class="k"></div><small>이동</small></div>
+  <div class="hud" id="msg"><div><span id="msgT">추락!</span><small>R 키 또는 리셋 버튼을 누르세요</small></div></div>
+</div>
+
+<style>
 aside{background:var(--panel);border-left:1px solid var(--line);padding:16px 18px 20px;display:flex;flex-direction:column;gap:16px}
 @media(max-width:900px){aside{border-left:0;border-top:1px solid var(--line)}}
 aside h2{font-size:13px;font-weight:600;color:var(--mut);margin-bottom:8px}
@@ -70,6 +108,49 @@ select{width:100%;min-height:44px;font-size:16px;border-radius:8px;border:1px so
 #batBar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}
 #batBar i{display:block;height:100%;width:100%;background:var(--ok)}
 #status{font-size:14px}
+</style>
+<aside>
+  <section>
+    <h2>비행</h2>
+    <div class="btns">
+      <button class="pri" id="bTake">이륙</button>
+      <button id="bLand">착륙</button>
+      <button class="dan" id="bReset">리셋</button>
+    </div>
+    <p id="status">상태: 대기 (모터 정지)</p>
+    <div id="batBar"><i id="batFill"></i></div>
+  </section>
+  <section>
+    <h2>비행 모드</h2>
+    <select id="mode" aria-label="비행 모드">
+      <option value="angle">자세 모드 (수동 스로틀)</option>
+      <option value="alt">고도 유지</option>
+      <option value="pos" selected>GPS 위치 유지</option>
+      <option value="auto">자동 웨이포인트</option>
+    </select>
+    <p id="modeDesc"></p>
+  </section>
+  <section>
+    <h2>환경과 기체</h2>
+    <label class="sl">풍속<output id="oWind">3 m/s</output><input type="range" id="wind" min="0" max="14" step="0.5" value="3"></label>
+    <label class="sl">풍향 (불어오는 쪽)<output id="oDir">북서 315°</output><input type="range" id="dir" min="0" max="359" step="1" value="315"></label>
+    <label class="sl">돌풍 세기<output id="oGust">30%</output><input type="range" id="gust" min="0" max="100" step="5" value="30"></label>
+    <label class="sl">탑재 중량<output id="oLoad">0.0 kg</output><input type="range" id="load" min="0" max="1.5" step="0.1" value="0"></label>
+  </section>
+  <section>
+    <h2>모터 출력</h2>
+    <div id="motors"><div><i></i></div><div><i></i></div><div><i></i></div><div><i></i></div></div>
+    <div class="mlab"><span>앞 왼쪽</span><span>앞 오른쪽</span><span>뒤 왼쪽</span><span>뒤 오른쪽</span></div>
+  </section>
+  <section>
+    <h2>최근 20초</h2>
+    <canvas id="chart"></canvas>
+    <div class="leg"><span><b style="background:var(--sky)"></b>고도 (m)</span><span><b style="background:var(--acc)"></b>속도 (m/s)</span></div>
+  </section>
+</aside>
+</main>
+
+<style>
 .guide{max-width:1400px;margin:auto;padding:36px 20px 48px}
 .guide h2{font-size:clamp(24px,3vw,32px);margin-bottom:18px}
 .modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:24px 32px}
@@ -79,84 +160,18 @@ select{width:100%;min-height:44px;font-size:16px;border-radius:8px;border:1px so
 .phys{margin-top:32px;font-size:15px;color:var(--mut);max-width:70ch}
 footer{border-top:1px solid var(--line);padding:16px 20px;text-align:center;font-size:13px;color:var(--mut)}
 </style>
-</head>
-<body>
-<header><div class="in">
-<h1>드론 비행 시뮬레이터</h1>
-<p>쿼드콥터 물리 · 바람 · 배터리 · 자동비행을 직접 조종해 보세요</p>
-</div></header>
-<main class="app">
-<div id="view">
-<div id="loading">3D 엔진 불러오는 중…</div>
-<div class="hud" id="tele">
-<div><span>고도</span><b id="tAlt">0.0 m</b></div>
-<div><span>속도</span><b id="tSpd">0.0 m/s</b></div>
-<div><span>배터리</span><b id="tBat">100%</b></div>
-<div><span>방위</span><b id="tHdg">000°</b></div>
-</div>
-<div class="hud" id="ringInfo"><span>링 코스</span><b id="rCount">0 / 5</b><span id="rTime">—</span></div>
-<div class="hud" id="windHud"><i id="windArrow"></i><span id="windTxt">0 m/s</span></div>
-<div id="camBtns" role="group" aria-label="카메라">
-<button data-cam="chase" aria-pressed="true">추적</button>
-<button data-cam="fpv" aria-pressed="false">FPV</button>
-<button data-cam="top" aria-pressed="false">위에서</button>
-</div>
-<div class="hud" id="keys">W/S 상승·하강 · A/D 회전<br>↑↓ 전진·후진 · ←→ 좌우 이동<br>T 이륙 · L 착륙 · R 리셋 · C 카메라</div>
-<div class="stick" id="stL"><div class="k"></div><small>상승·회전</small></div>
-<div class="stick" id="stR"><div class="k"></div><small>이동</small></div>
-<div class="hud" id="msg"><div><span id="msgT">추락!</span><small>R 키 또는 리셋 버튼을 누르세요</small></div></div>
-</div>
-<aside>
-<section>
-<h2>비행</h2>
-<div class="btns">
-<button class="pri" id="bTake">이륙</button>
-<button id="bLand">착륙</button>
-<button class="dan" id="bReset">리셋</button>
-</div>
-<p id="status">상태: 대기 (모터 정지)</p>
-<div id="batBar"><i id="batFill"></i></div>
-</section>
-<section>
-<h2>비행 모드</h2>
-<select id="mode" aria-label="비행 모드">
-<option value="angle">자세 모드 (수동 스로틀)</option>
-<option value="alt">고도 유지</option>
-<option value="pos" selected>GPS 위치 유지</option>
-<option value="auto">자동 웨이포인트</option>
-</select>
-<p id="modeDesc"></p>
-</section>
-<section>
-<h2>환경과 기체</h2>
-<label class="sl">풍속<output id="oWind">3 m/s</output><input type="range" id="wind" min="0" max="14" step="0.5" value="3"></label>
-<label class="sl">풍향 (불어오는 쪽)<output id="oDir">북서 315°</output><input type="range" id="dir" min="0" max="359" step="1" value="315"></label>
-<label class="sl">돌풍 세기<output id="oGust">30%</output><input type="range" id="gust" min="0" max="100" step="5" value="30"></label>
-<label class="sl">탑재 중량<output id="oLoad">0.0 kg</output><input type="range" id="load" min="0" max="1.5" step="0.1" value="0"></label>
-</section>
-<section>
-<h2>모터 출력</h2>
-<div id="motors"><div><i></i></div><div><i></i></div><div><i></i></div><div><i></i></div></div>
-<div class="mlab"><span>앞 왼쪽</span><span>앞 오른쪽</span><span>뒤 왼쪽</span><span>뒤 오른쪽</span></div>
-</section>
-<section>
-<h2>최근 20초</h2>
-<canvas id="chart"></canvas>
-<div class="leg"><span><b style="background:var(--sky)"></b>고도 (m)</span><span><b style="background:var(--acc)"></b>속도 (m/s)</span></div>
-</section>
-</aside>
-</main>
 <section class="guide">
-<h2>비행 모드와 물리 모델</h2>
-<div class="modes">
-<div><h3>자세 모드</h3><p>스틱이 기울기 각도를 정하고, 스로틀은 추력을 직접 정합니다. 기울이면 고도가 떨어지고 짐을 실으면 가라앉으니 스로틀로 계속 보정해야 합니다.</p></div>
-<div><h3>고도 유지</h3><p>스로틀 스틱이 상승·하강 속도를 정합니다. 손을 떼면 고도는 지키지만 바람에 밀려 흘러갑니다.</p></div>
-<div><h3>GPS 위치 유지</h3><p>스틱이 이동 속도를 정하고, 손을 떼면 바람을 거슬러 그 자리에 멈춥니다. 처음 조종할 때 가장 쉽습니다.</p></div>
-<div><h3>자동 웨이포인트</h3><p>드론이 스스로 이륙해 다섯 개의 링을 순서대로 통과하며 코스를 반복 비행합니다.</p></div>
-</div>
-<p class="phys">기체는 1.2 kg 쿼드콥터로, 최대 추력 32 N, 최대 기울기 30°입니다. 추력은 기체 자세 방향으로 작용하고 공기 저항은 바람에 대한 상대 속도로 계산합니다. 배터리는 모터 출력에 비례해 줄고, 25% 아래에서는 전압 강하로 추력이 약해집니다. 초속 4 m 넘게 내려앉거나 크게 기운 채 착지하면, 또는 건물에 부딪히면 추락합니다.</p>
+  <h2>비행 모드와 물리 모델</h2>
+  <div class="modes">
+    <div><h3>자세 모드</h3><p>스틱이 기울기 각도를 정하고, 스로틀은 추력을 직접 정합니다. 기울이면 고도가 떨어지고 짐을 실으면 가라앉으니 스로틀로 계속 보정해야 합니다.</p></div>
+    <div><h3>고도 유지</h3><p>스로틀 스틱이 상승·하강 속도를 정합니다. 손을 떼면 고도는 지키지만 바람에 밀려 흘러갑니다.</p></div>
+    <div><h3>GPS 위치 유지</h3><p>스틱이 이동 속도를 정하고, 손을 떼면 바람을 거슬러 그 자리에 멈춥니다. 처음 조종할 때 가장 쉽습니다.</p></div>
+    <div><h3>자동 웨이포인트</h3><p>드론이 스스로 이륙해 다섯 개의 링을 순서대로 통과하며 코스를 반복 비행합니다.</p></div>
+  </div>
+  <p class="phys">기체는 1.2 kg 쿼드콥터로, 최대 추력 32 N, 최대 기울기 30°입니다. 추력은 기체 자세 방향으로 작용하고 공기 저항은 바람에 대한 상대 속도로 계산합니다. 배터리는 모터 출력에 비례해 줄고, 25% 아래에서는 전압 강하로 추력이 약해집니다. 초속 4 m 넘게 내려앉거나 크게 기운 채 착지하면, 또는 건물에 부딪히면 추락합니다.</p>
 </section>
 <footer>드론 비행 시뮬레이터 · 단순화한 교육용 물리 모델</footer>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 {
@@ -165,10 +180,14 @@ const V3=THREE.Vector3;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const view=$('view');
 $('loading').remove();
+
+/* ---------- 설정 ---------- */
 const MODES={angle:'기울기와 추력을 직접 조종합니다. 가장 어렵습니다.',alt:'고도는 자동으로 유지되고 수평 이동은 바람의 영향을 받습니다.',pos:'스틱을 놓으면 그 자리에 정지합니다. 초보자에게 추천합니다.',auto:'링 코스를 자동으로 비행합니다. 스틱 입력은 무시됩니다.'};
 const cfg={mode:'pos',wind:3,dir:315,gust:30,load:0,cam:'chase'};
 const DIRS=['북','북동','동','남동','남','남서','서','북서'];
 const MASS0=1.2,G=9.81,TMAX=32,MAXT=30*Math.PI/180,GH=0.12;
+
+/* ---------- 장면 ---------- */
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;
@@ -183,233 +202,272 @@ sun.position.set(40,80,30);sun.castShadow=true;
 sun.shadow.mapSize.set(2048,2048);
 Object.assign(sun.shadow.camera,{left:-60,right:60,top:60,bottom:-60,far:200});
 scene.add(sun,sun.target);
+
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.MeshLambertMaterial({color:0x6fa356}));
 ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
 const grid=new THREE.GridHelper(400,80,0x5a8a45,0x5a8a45);grid.position.y=0.01;grid.material.opacity=.35;grid.material.transparent=true;scene.add(grid);
+
+// 이착륙장
 {const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
 x.fillStyle='#2b2f35';x.beginPath();x.arc(128,128,126,0,7);x.fill();
 x.strokeStyle='#fff';x.lineWidth=10;x.beginPath();x.arc(128,128,104,0,7);x.stroke();
 x.fillStyle='#fff';x.font='bold 150px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('H',128,136);
 const pad=new THREE.Mesh(new THREE.CircleGeometry(2.4,48),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(c),transparent:true}));
 pad.rotation.x=-Math.PI/2;pad.position.y=0.02;pad.receiveShadow=true;scene.add(pad);}
+
+// 시드 난수
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const boxes=[];
 const bCols=[0xd9d4cc,0xb9c2cc,0xe8e2d6,0xa7b0ba,0xcfc6b8];
 for(let i=0;i<26;i++){
-const a=rnd()*Math.PI*2,r=30+rnd()*90,w=6+rnd()*10,d=6+rnd()*10,h=8+rnd()*34;
-const x=Math.cos(a)*r,z=Math.sin(a)*r;
-const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:bCols[i%5]}));
-m.position.set(x,h/2,z);m.castShadow=m.receiveShadow=true;scene.add(m);
-boxes.push({x,z,w:w/2+0.3,d:d/2+0.3,h:h+0.2});
+  const a=rnd()*Math.PI*2,r=30+rnd()*90,w=6+rnd()*10,d=6+rnd()*10,h=8+rnd()*34;
+  const x=Math.cos(a)*r,z=Math.sin(a)*r;
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:bCols[i%5]}));
+  m.position.set(x,h/2,z);m.castShadow=m.receiveShadow=true;scene.add(m);
+  boxes.push({x,z,w:w/2+0.3,d:d/2+0.3,h:h+0.2});
 }
 const treeG=new THREE.ConeGeometry(1.4,4.5,8),trunkG=new THREE.CylinderGeometry(.2,.25,1.2,6);
 const treeM=new THREE.MeshLambertMaterial({color:0x2f6b35}),trunkM=new THREE.MeshLambertMaterial({color:0x6b4a2e});
 for(let i=0;i<70;i++){
-const x=(rnd()-.5)*200,z=(rnd()-.5)*200;
-if(Math.hypot(x,z)<14||boxes.some(b=>Math.abs(x-b.x)<b.w+2&&Math.abs(z-b.z)<b.d+2))continue;
-const s=.7+rnd()*.8,t=new THREE.Mesh(treeG,treeM),k=new THREE.Mesh(trunkG,trunkM);
-t.scale.setScalar(s);t.position.set(x,(1.2+2.25)*s,z);k.position.set(x,.6,z);
-t.castShadow=k.castShadow=true;scene.add(t,k);
+  const x=(rnd()-.5)*200,z=(rnd()-.5)*200;
+  if(Math.hypot(x,z)<14||boxes.some(b=>Math.abs(x-b.x)<b.w+2&&Math.abs(z-b.z)<b.d+2))continue;
+  const s=.7+rnd()*.8,t=new THREE.Mesh(treeG,treeM),k=new THREE.Mesh(trunkG,trunkM);
+  t.scale.setScalar(s);t.position.set(x,(1.2+2.25)*s,z);k.position.set(x,.6,z);
+  t.castShadow=k.castShadow=true;scene.add(t,k);
 }
+
+// 링 코스
 const ringPos=[[0,6,-22],[18,9,-36],[30,5,-14],[16,12,6],[-8,7,10]].map(a=>new V3(...a));
 const ringMats=[];const rings=ringPos.map((p,i)=>{
-const mat=new THREE.MeshLambertMaterial({color:0xe0362c,emissive:0x400000});ringMats.push(mat);
-const r=new THREE.Mesh(new THREE.TorusGeometry(1.8,.13,10,40),mat);
-r.position.copy(p);r.lookAt(ringPos[(i+1)%ringPos.length]);r.castShadow=true;scene.add(r);return r;});
+  const mat=new THREE.MeshLambertMaterial({color:0xe0362c,emissive:0x400000});ringMats.push(mat);
+  const r=new THREE.Mesh(new THREE.TorusGeometry(1.8,.13,10,40),mat);
+  r.position.copy(p);r.lookAt(ringPos[(i+1)%ringPos.length]);r.castShadow=true;scene.add(r);return r;});
+
+// 드론 모델
 const drone=new THREE.Group();scene.add(drone);
 const dark=new THREE.MeshLambertMaterial({color:0x22262b});
 const body=new THREE.Mesh(new THREE.BoxGeometry(.22,.08,.3),new THREE.MeshLambertMaterial({color:0xf2f2f2}));body.castShadow=true;drone.add(body);
 const cam=new THREE.Mesh(new THREE.BoxGeometry(.08,.06,.06),dark);cam.position.set(0,-.05,-.15);drone.add(cam);
-const rotors=[],motorPos=[[-.22,-.22],[.22,-.22],[-.22,.22],[.22,.22]];
+const rotors=[],motorPos=[[-.22,-.22],[.22,-.22],[-.22,.22],[.22,.22]];// FL FR RL RR (z 음수=앞)
 motorPos.forEach(([x,z],i)=>{
-const arm=new THREE.Mesh(new THREE.BoxGeometry(.03,.02,.33),dark);arm.position.set(x/2,0,z/2);arm.rotation.y=Math.atan2(x,z);arm.castShadow=true;drone.add(arm);
-const mot=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.05,10),dark);mot.position.set(x,.02,z);drone.add(mot);
-const rot=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.006,24),new THREE.MeshBasicMaterial({color:i<2?0xe0362c:0x333333,transparent:true,opacity:.55}));
-rot.position.set(x,.05,z);drone.add(rot);rotors.push(rot);
-const led=new THREE.Mesh(new THREE.SphereGeometry(.018,8,6),new THREE.MeshBasicMaterial({color:i<2?0x22ff66:0xff2222}));led.position.set(x,-.02,z);drone.add(led);
+  const arm=new THREE.Mesh(new THREE.BoxGeometry(.03,.02,.33),dark);arm.position.set(x/2,0,z/2);arm.rotation.y=Math.atan2(x,z);arm.castShadow=true;drone.add(arm);
+  const mot=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.05,10),dark);mot.position.set(x,.02,z);drone.add(mot);
+  const rot=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.006,24),new THREE.MeshBasicMaterial({color:i<2?0xe0362c:0x333333,transparent:true,opacity:.55}));
+  rot.position.set(x,.05,z);drone.add(rot);rotors.push(rot);
+  const led=new THREE.Mesh(new THREE.SphereGeometry(.018,8,6),new THREE.MeshBasicMaterial({color:i<2?0x22ff66:0xff2222}));led.position.set(x,-.02,z);drone.add(led);
 });
 [[-.08,.2],[.08,.2]].forEach(([x,z])=>{const l=new THREE.Mesh(new THREE.BoxGeometry(.015,.12,.015),dark);l.position.set(x,-.08,z-.2);drone.add(l);const l2=l.clone();l2.position.z=.08;drone.add(l2);});
+
+/* ---------- 상태 ---------- */
 let S,hist=[];
 function reset(){
-S={p:new V3(0,GH,0),v:new V3(),pitch:0,roll:0,yaw:0,pr:0,rr:0,yr:0,armed:false,crashed:false,ground:true,bat:1,iz:0,
-hold:new V3(),task:null,ring:0,t0:null,best:null,last:null,motors:[0,0,0,0],T:0,time:0,why:''};
-hist=[];ringMats.forEach(m=>{m.color.set(0xe0362c);m.emissive.set(0x400000)});
-$('msg').style.display='none';
+  S={p:new V3(0,GH,0),v:new V3(),pitch:0,roll:0,yaw:0,pr:0,rr:0,yr:0,armed:false,crashed:false,ground:true,bat:1,iz:0,
+     hold:new V3(),task:null,ring:0,t0:null,best:null,last:null,motors:[0,0,0,0],T:0,time:0,why:''};
+  hist=[];ringMats.forEach(m=>{m.color.set(0xe0362c);m.emissive.set(0x400000)});
+  $('msg').style.display='none';
 }
 reset();
+
+/* ---------- 입력 ---------- */
 const keys={},inp={thr:0,yaw:0,pitch:0,roll:0},touch={thr:0,yaw:0,pitch:0,roll:0,on:false};
 addEventListener('keydown',e=>{
-if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
-const k=e.key.toLowerCase();keys[k]=true;
-if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();
-if(k==='r')reset();if(k==='t')takeoff();if(k==='l')land();
-if(k==='c'){const o=['chase','fpv','top'];setCam(o[(o.indexOf(cfg.cam)+1)%3]);}
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  const k=e.key.toLowerCase();keys[k]=true;
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();
+  if(k==='r')reset();if(k==='t')takeoff();if(k==='l')land();
+  if(k==='c'){const o=['chase','fpv','top'];setCam(o[(o.indexOf(cfg.cam)+1)%3]);}
 });
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 function stick(el,fn){
-const knob=el.querySelector('.k');let id=null;
-const move=e=>{const r=el.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);
-const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}knob.style.transform=`translate(${x*35}px,${y*35}px)`;fn(x,-y);};
-el.addEventListener('pointerdown',e=>{id=e.pointerId;el.setPointerCapture(id);touch.on=true;move(e)});
-el.addEventListener('pointermove',e=>{if(e.pointerId===id)move(e)});
-const up=e=>{if(e.pointerId!==id)return;id=null;knob.style.transform='';fn(0,0)};
-el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  const knob=el.querySelector('.k');let id=null;
+  const move=e=>{const r=el.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/(r.width/2),y=(e.clientY-r.top-r.height/2)/(r.height/2);
+    const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}knob.style.transform=`translate(${x*35}px,${y*35}px)`;fn(x,-y);};
+  el.addEventListener('pointerdown',e=>{id=e.pointerId;el.setPointerCapture(id);touch.on=true;move(e)});
+  el.addEventListener('pointermove',e=>{if(e.pointerId===id)move(e)});
+  const up=e=>{if(e.pointerId!==id)return;id=null;knob.style.transform='';fn(0,0)};
+  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
 }
 stick($('stL'),(x,y)=>{touch.yaw=x;touch.thr=y});
 stick($('stR'),(x,y)=>{touch.roll=x;touch.pitch=y});
 function readInput(dt){
-const k=(a,b)=>(keys[a]?1:0)-(keys[b]?1:0);
-const tgt={thr:k('w','s'),yaw:k('d','a'),pitch:k('arrowup','arrowdown'),roll:k('arrowright','arrowleft')};
-for(const n in inp){const t=Math.abs(touch[n])>Math.abs(tgt[n])?touch[n]:tgt[n];inp[n]+=(t-inp[n])*Math.min(1,dt*8);}
+  const k=(a,b)=>(keys[a]?1:0)-(keys[b]?1:0);
+  const tgt={thr:k('w','s'),yaw:k('d','a'),pitch:k('arrowup','arrowdown'),roll:k('arrowright','arrowleft')};
+  for(const n in inp){const t=Math.abs(touch[n])>Math.abs(tgt[n])?touch[n]:tgt[n];inp[n]+=(t-inp[n])*Math.min(1,dt*8);}
 }
 function takeoff(){if(S.crashed)return;S.armed=true;S.task='takeoff';S.iz=0;}
 function land(){if(S.crashed||!S.armed)return;S.task='land';}
+
+/* ---------- 바람 ---------- */
 const wind=new V3();
 function windAt(t){
-const g=cfg.gust/100,n1=Math.sin(t*.7)*.6+Math.sin(t*1.9+1)*.3+Math.sin(t*4.3+2)*.1,n2=Math.sin(t*.53+3)*.6+Math.sin(t*2.7)*.4;
-const a=cfg.dir*Math.PI/180,sp=cfg.wind*(1+g*n1*.8);
-const fx=-Math.sin(a),fz=Math.cos(a);
-wind.set(fx*sp-fz*cfg.wind*g*n2*.4,0,fz*sp+fx*cfg.wind*g*n2*.4);
+  const g=cfg.gust/100,n1=Math.sin(t*.7)*.6+Math.sin(t*1.9+1)*.3+Math.sin(t*4.3+2)*.1,n2=Math.sin(t*.53+3)*.6+Math.sin(t*2.7)*.4;
+  const a=cfg.dir*Math.PI/180,sp=cfg.wind*(1+g*n1*.8);
+  // 불어오는 방향 → 흐르는 방향 (북=-z)
+  const fx=-Math.sin(a),fz=Math.cos(a);
+  wind.set(fx*sp-fz*cfg.wind*g*n2*.4,0,fz*sp+fx*cfg.wind*g*n2*.4);
 }
-const q=new THREE.Quaternion(),eul=new THREE.Euler(0,0,0,'YXZ'),up=new V3(),F=new V3(),rel=new V3();
+
+/* ---------- 물리 ---------- */
+const q=new THREE.Quaternion(),eul=new THREE.Euler(0,0,0,'YXZ'),up=new V3(),F=new V3(),rel=new V3(),tmp=new V3();
 function crash(why){if(S.crashed)return;S.crashed=true;S.armed=false;S.task=null;S.why=why;$('msgT').textContent=why;$('msg').style.display='grid';}
 function step(dt){
-S.time+=dt;windAt(S.time);
-const m=MASS0+cfg.load;
-const fwd=new V3(-Math.sin(S.yaw),0,-Math.cos(S.yaw)),right=new V3(Math.cos(S.yaw),0,-Math.sin(S.yaw));
-let {thr,yaw:yi,pitch:pi,roll:ri}=inp;
-if(cfg.mode==='auto'){thr=yi=pi=ri=0;if(!S.armed&&!S.crashed&&S.bat>0.05)takeoff();}
-if(!S.armed&&!S.crashed&&thr>0.35&&S.bat>0)S.armed=true;
-let tP=pi*MAXT,tR=ri*MAXT,tYr=yi*2.2,vzT=thr*4,accH=null;
-const vh=new V3(S.v.x,0,S.v.z);
-if(cfg.mode==='pos'){
-let vd;
-if(Math.abs(pi)+Math.abs(ri)<0.05){vd=new V3(S.hold.x-S.p.x,0,S.hold.z-S.p.z).multiplyScalar(.9);if(vd.length()>4)vd.setLength(4);}
-else{vd=fwd.clone().multiplyScalar(pi*9).addScaledVector(right,ri*9);S.hold.copy(S.p);}
-accH=vd.sub(vh).multiplyScalar(2.4);
-if(S.ground)S.hold.copy(S.p);
-}else if(cfg.mode==='auto'&&S.armed&&S.task!=='takeoff'){
-const d=ringPos[S.ring%ringPos.length].clone().sub(S.p),dh=new V3(d.x,0,d.z),dist=dh.length();
-const vd=dist>0.01?dh.setLength(Math.min(7,dist*.8+1)):dh;
-accH=vd.sub(vh).multiplyScalar(2);vzT=clamp(d.y*1.2,-3,3);
-let e=Math.atan2(-d.x,-d.z)-S.yaw;e=Math.atan2(Math.sin(e),Math.cos(e));tYr=clamp(e*2.5,-2.2,2.2);
+  S.time+=dt;windAt(S.time);
+  const m=MASS0+cfg.load;
+  const fwd=new V3(-Math.sin(S.yaw),0,-Math.cos(S.yaw)),right=new V3(Math.cos(S.yaw),0,-Math.sin(S.yaw));
+  let {thr,yaw:yi,pitch:pi,roll:ri}=inp;
+  if(cfg.mode==='auto'){thr=yi=pi=ri=0;if(!S.armed&&!S.crashed&&S.bat>0.05)takeoff();}
+  if(!S.armed&&!S.crashed&&thr>0.35&&S.bat>0)S.armed=true;
+  let tP=pi*MAXT,tR=ri*MAXT,tYr=yi*2.2,vzT=thr*4,accH=null;
+  const vh=new V3(S.v.x,0,S.v.z);
+  if(cfg.mode==='pos'){
+    let vd;
+    if(Math.abs(pi)+Math.abs(ri)<0.05){vd=new V3(S.hold.x-S.p.x,0,S.hold.z-S.p.z).multiplyScalar(.9);if(vd.length()>4)vd.setLength(4);}
+    else{vd=fwd.clone().multiplyScalar(pi*9).addScaledVector(right,ri*9);S.hold.copy(S.p);}
+    accH=vd.sub(vh).multiplyScalar(2.4);
+    if(S.ground)S.hold.copy(S.p);
+  }else if(cfg.mode==='auto'&&S.armed&&S.task!=='takeoff'){
+    const d=ringPos[S.ring%ringPos.length].clone().sub(S.p),dh=new V3(d.x,0,d.z),dist=dh.length();
+    const vd=dist>0.01?dh.setLength(Math.min(7,dist*.8+1)):dh;
+    accH=vd.sub(vh).multiplyScalar(2);vzT=clamp(d.y*1.2,-3,3);
+    let e=Math.atan2(-d.x,-d.z)-S.yaw;e=Math.atan2(Math.sin(e),Math.cos(e));tYr=clamp(e*2.5,-2.2,2.2);
+  }
+  if(accH){const lim=G*Math.tan(MAXT);if(accH.length()>lim)accH.setLength(lim);
+    if(S.task==='takeoff'&&S.p.y<1.5)accH.set(0,0,0);
+    tP=Math.atan(accH.dot(fwd)/G);tR=Math.atan(accH.dot(right)/G);}
+  if(S.task==='takeoff'){vzT=clamp((5-S.p.y)*1.2,-1,2.5);if(S.p.y>4.6){S.task=null;S.hold.copy(S.p);}}
+  if(S.task==='land'){vzT=S.p.y>2.5?-1.6:-0.6;tP*=.3;tR*=.3;}
+  if(S.ground&&!S.armed){tP=tR=0;tYr=0;}
+  if(S.crashed){tP=S.pitch;tR=S.roll;tYr=0;}
+  // 자세 동역학
+  const aP=60*(tP-S.pitch)-12*S.pr,aR=60*(tR-S.roll)-12*S.rr;
+  S.pr+=aP*dt;S.rr+=aR*dt;S.pitch+=S.pr*dt;S.roll+=S.rr*dt;
+  S.yr+=(tYr-S.yr)*Math.min(1,dt*6);S.yaw+=S.yr*dt;
+  // 추력
+  const tilt=Math.cos(S.pitch)*Math.cos(S.roll);let T=0;
+  if(S.armed){
+    if(cfg.mode==='angle'&&!S.task)T=MASS0*G*(1+thr*.75);
+    else{const ez=vzT-S.v.y;S.iz=clamp(S.iz+ez*dt,-4,4);T=m*(G+2.6*ez+1.2*S.iz)/Math.max(tilt,.5);}
+  }else S.iz=0;
+  const eff=S.bat>0?.78+.22*Math.min(1,S.bat*4):0;
+  T=clamp(T,0,TMAX)*eff;S.T=T;
+  // 모터 분배 (표시 및 배터리)
+  const base=T/4/(TMAX/4),cr=clamp(aR*.0025,-.25,.25),cp=clamp(aP*.0025,-.25,.25),cy=clamp((tYr-S.yr)*.05,-.15,.15);
+  // FL FR RL RR : 오른쪽 롤 → 왼쪽 모터↑, 전진 피치 → 뒤 모터↑
+  S.motors=[base+cr-cp+cy,base-cr-cp-cy,base+cr+cp-cy,base-cr+cp+cy].map(x=>S.armed?clamp(x,0,1):0);
+  if(S.armed){const pw=S.motors.reduce((s,x)=>s+7.4*Math.pow(x*TMAX/4,1.5),0)+6;S.bat=Math.max(0,S.bat-pw*dt/3600/15);}
+  // 힘
+  eul.set(-S.pitch,S.yaw,-S.roll);q.setFromEuler(eul);up.set(0,1,0).applyQuaternion(q);
+  rel.copy(S.v).sub(wind);
+  F.copy(up).multiplyScalar(T);F.y-=m*G;F.addScaledVector(rel,-(0.3+0.12*rel.length()));
+  S.v.addScaledVector(F,dt/m);S.p.addScaledVector(S.v,dt);
+  if(!Number.isFinite(S.p.x+S.p.y+S.p.z+S.v.x+S.v.y+S.v.z)){S.p.set(0,GH,0);S.v.set(0,0,0);}
+  // 지면
+  if(S.p.y<=GH){
+    if(!S.ground&&!S.crashed&&(S.v.y<-4||Math.abs(S.pitch)>.6||Math.abs(S.roll)>.6))crash('착지 충격으로 추락');
+    S.p.y=GH;if(S.v.y<0)S.v.y=0;
+    if(T<m*G*.98||S.crashed){S.v.x*=.8;S.v.z*=.8;if(!S.crashed){S.pitch*=.8;S.roll*=.8;S.pr=S.rr=0;}}
+    if(!S.ground&&S.task==='land'){S.armed=false;S.task=null;}
+    S.ground=true;
+  }else S.ground=false;
+  if(S.crashed&&S.ground){S.roll+=(1.1-S.roll)*dt*4;}
+  for(const b of boxes)if(Math.abs(S.p.x-b.x)<b.w&&Math.abs(S.p.z-b.z)<b.d&&S.p.y<b.h){crash('건물과 충돌');S.v.multiplyScalar(-.2);}
+  S.p.x=clamp(S.p.x,-190,190);S.p.z=clamp(S.p.z,-190,190);
+  if(S.p.y>120){S.p.y=120;S.v.y=Math.min(S.v.y,0);}
+  if(S.bat<=0&&S.armed&&S.ground){S.armed=false;}
+  // 링
+  const rp=ringPos[S.ring%ringPos.length];
+  if(!S.crashed&&S.p.distanceTo(rp)<1.7){
+    const i=S.ring%ringPos.length;if(i===0)S.t0=S.time;
+    ringMats[i].color.set(0x1f9d55);ringMats[i].emissive.set(0x003311);S.ring++;
+    if(i===ringPos.length-1){S.last=S.time-S.t0;S.best=S.best?Math.min(S.best,S.last):S.last;
+      setTimeout(()=>ringMats.forEach(m=>{m.color.set(0xe0362c);m.emissive.set(0x400000)}),900);}
+  }
 }
-if(accH){const lim=G*Math.tan(MAXT);if(accH.length()>lim)accH.setLength(lim);
-if(S.task==='takeoff'&&S.p.y<1.5)accH.set(0,0,0);
-tP=Math.atan(accH.dot(fwd)/G);tR=Math.atan(accH.dot(right)/G);}
-if(S.task==='takeoff'){vzT=clamp((5-S.p.y)*1.2,-1,2.5);if(S.p.y>4.6){S.task=null;S.hold.copy(S.p);}}
-if(S.task==='land'){vzT=S.p.y>2.5?-1.6:-0.6;tP*=.3;tR*=.3;}
-if(S.ground&&!S.armed){tP=tR=0;tYr=0;}
-if(S.crashed){tP=S.pitch;tR=S.roll;tYr=0;}
-const aP=60*(tP-S.pitch)-12*S.pr,aR=60*(tR-S.roll)-12*S.rr;
-S.pr+=aP*dt;S.rr+=aR*dt;S.pitch+=S.pr*dt;S.roll+=S.rr*dt;
-S.yr+=(tYr-S.yr)*Math.min(1,dt*6);S.yaw+=S.yr*dt;
-const tilt=Math.cos(S.pitch)*Math.cos(S.roll);let T=0;
-if(S.armed){
-if(cfg.mode==='angle'&&!S.task)T=MASS0*G*(1+thr*.75);
-else{const ez=vzT-S.v.y;S.iz=clamp(S.iz+ez*dt,-4,4);T=m*(G+2.6*ez+1.2*S.iz)/Math.max(tilt,.5);}
-}else S.iz=0;
-const eff=S.bat>0?.78+.22*Math.min(1,S.bat*4):0;
-T=clamp(T,0,TMAX)*eff;S.T=T;
-const base=T/4/(TMAX/4),cr=clamp(aR*.0025,-.25,.25),cp=clamp(aP*.0025,-.25,.25),cy=clamp((tYr-S.yr)*.05,-.15,.15);
-S.motors=[base+cr-cp+cy,base-cr-cp-cy,base+cr+cp-cy,base-cr+cp+cy].map(x=>S.armed?clamp(x,0,1):0);
-if(S.armed){const pw=S.motors.reduce((s,x)=>s+7.4*Math.pow(x*TMAX/4,1.5),0)+6;S.bat=Math.max(0,S.bat-pw*dt/3600/15);}
-eul.set(-S.pitch,S.yaw,-S.roll);q.setFromEuler(eul);up.set(0,1,0).applyQuaternion(q);
-rel.copy(S.v).sub(wind);
-F.copy(up).multiplyScalar(T);F.y-=m*G;F.addScaledVector(rel,-(0.3+0.12*rel.length()));
-S.v.addScaledVector(F,dt/m);S.p.addScaledVector(S.v,dt);
-if(!Number.isFinite(S.p.x+S.p.y+S.p.z+S.v.x+S.v.y+S.v.z)){S.p.set(0,GH,0);S.v.set(0,0,0);}
-if(S.p.y<=GH){
-if(!S.ground&&!S.crashed&&(S.v.y<-4||Math.abs(S.pitch)>.6||Math.abs(S.roll)>.6))crash('착지 충격으로 추락');
-S.p.y=GH;if(S.v.y<0)S.v.y=0;
-if(T<m*G*.98||S.crashed){S.v.x*=.8;S.v.z*=.8;if(!S.crashed){S.pitch*=.8;S.roll*=.8;S.pr=S.rr=0;}}
-if(!S.ground&&S.task==='land'){S.armed=false;S.task=null;}
-S.ground=true;
-}else S.ground=false;
-if(S.crashed&&S.ground){S.roll+=(1.1-S.roll)*dt*4;}
-for(const b of boxes)if(Math.abs(S.p.x-b.x)<b.w&&Math.abs(S.p.z-b.z)<b.d&&S.p.y<b.h){crash('건물과 충돌');S.v.multiplyScalar(-.2);}
-S.p.x=clamp(S.p.x,-190,190);S.p.z=clamp(S.p.z,-190,190);
-if(S.p.y>120){S.p.y=120;S.v.y=Math.min(S.v.y,0);}
-if(S.bat<=0&&S.armed&&S.ground){S.armed=false;}
-const rp=ringPos[S.ring%ringPos.length];
-if(!S.crashed&&S.p.distanceTo(rp)<1.7){
-const i=S.ring%ringPos.length;if(i===0)S.t0=S.time;
-ringMats[i].color.set(0x1f9d55);ringMats[i].emissive.set(0x003311);S.ring++;
-if(i===ringPos.length-1){S.last=S.time-S.t0;S.best=S.best?Math.min(S.best,S.last):S.last;
-setTimeout(()=>ringMats.forEach(m=>{m.color.set(0xe0362c);m.emissive.set(0x400000)}),900);}
-}
-}
+
+/* ---------- 카메라 ---------- */
 const camPos=new V3(0,3,6),look=new V3();
 function setCam(c){cfg.cam=c;document.querySelectorAll('#camBtns button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cam===c));}
 document.querySelectorAll('#camBtns button').forEach(b=>b.addEventListener('click',()=>setCam(b.dataset.cam)));
 function updCam(dt){
-if(cfg.cam==='fpv'){
-camera.position.copy(S.p).add(new V3(0,.02,-.2).applyQuaternion(q));
-const e=new THREE.Euler(-S.pitch*.6-0.15,S.yaw,-S.roll,'YXZ');camera.quaternion.setFromEuler(e);
-camera.fov=95;
-}else{
-let tgt;
-if(cfg.cam==='top')tgt=new V3(S.p.x,S.p.y+28,S.p.z+10);
-else tgt=new V3(S.p.x+Math.sin(S.yaw)*4.5,S.p.y+1.6,S.p.z+Math.cos(S.yaw)*4.5);
-tgt.y=Math.max(tgt.y,.4);
-camPos.lerp(tgt,Math.min(1,dt*(cfg.cam==='top'?3:4)));camera.position.copy(camPos);
-look.lerp(S.p,Math.min(1,dt*10));camera.lookAt(look);camera.fov=cfg.cam==='top'?50:65;
+  if(cfg.cam==='fpv'){
+    camera.position.copy(S.p).add(new V3(0,.02,-.2).applyQuaternion(q));
+    const e=new THREE.Euler(-S.pitch*.6-0.15,S.yaw,-S.roll,'YXZ');camera.quaternion.setFromEuler(e);
+    camera.fov=95;
+  }else{
+    let tgt;
+    if(cfg.cam==='top')tgt=new V3(S.p.x,S.p.y+28,S.p.z+10);
+    else tgt=new V3(S.p.x+Math.sin(S.yaw)*4.5,S.p.y+1.6,S.p.z+Math.cos(S.yaw)*4.5);
+    tgt.y=Math.max(tgt.y,.4);
+    camPos.lerp(tgt,Math.min(1,dt*(cfg.cam==='top'?3:4)));camera.position.copy(camPos);
+    look.lerp(S.p,Math.min(1,dt*10));camera.lookAt(look);camera.fov=cfg.cam==='top'?50:65;
+  }
+  camera.updateProjectionMatrix();
+  sun.position.set(S.p.x+40,80,S.p.z+30);sun.target.position.copy(S.p);
 }
-camera.updateProjectionMatrix();
-sun.position.set(S.p.x+40,80,S.p.z+30);sun.target.position.copy(S.p);
-}
+
+/* ---------- UI ---------- */
 const bind=(id,fmt)=>{const el=$(id),o=$('o'+id[0].toUpperCase()+id.slice(1));
-const set=()=>{cfg[id]=+el.value;o.textContent=fmt(+el.value)};el.addEventListener('input',set);set();return el;};
+  const set=()=>{cfg[id]=+el.value;o.textContent=fmt(+el.value)};el.addEventListener('input',set);set();return el;};
 bind('wind',v=>v+' m/s');bind('dir',v=>DIRS[Math.round(v/45)%8]+' '+v+'°');bind('gust',v=>v+'%');bind('load',v=>v.toFixed(1)+' kg');
 const modeEl=$('mode');const setMode=()=>{cfg.mode=modeEl.value;$('modeDesc').textContent=MODES[cfg.mode];S.hold.copy(S.p);S.iz=0;};
 modeEl.addEventListener('change',setMode);setMode();
 $('bTake').onclick=takeoff;$('bLand').onclick=land;$('bReset').onclick=reset;
+
 const chart=$('chart'),cx=chart.getContext('2d');
 function drawChart(){
-const w=chart.clientWidth,h=chart.clientHeight,dpr=devicePixelRatio||1;
-if(chart.width!==w*dpr){chart.width=w*dpr;chart.height=h*dpr;}
-cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,w,h);
-const cs=getComputedStyle(document.body),mx=Math.max(10,...hist.map(p=>Math.max(p[0],p[1])));
-cx.strokeStyle=cs.getPropertyValue('--line');cx.fillStyle=cs.getPropertyValue('--mut');cx.font='11px sans-serif';cx.lineWidth=1;
-for(let i=0;i<=2;i++){const y=4+(h-18)*i/2;cx.beginPath();cx.moveTo(0,y);cx.lineTo(w,y);cx.stroke();cx.fillText((mx*(1-i/2)).toFixed(0),2,y+12);}
-[[0,'#2b7bd6'],[1,'#e0362c']].forEach(([k,c])=>{cx.strokeStyle=c;cx.lineWidth=2;cx.beginPath();
-hist.forEach((p,i)=>{const x=w*i/399,y=4+(h-18)*(1-p[k]/mx);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();});
+  const w=chart.clientWidth,h=chart.clientHeight,dpr=devicePixelRatio||1;
+  if(chart.width!==w*dpr){chart.width=w*dpr;chart.height=h*dpr;}
+  cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,w,h);
+  const cs=getComputedStyle(document.body),mx=Math.max(10,...hist.map(p=>Math.max(p[0],p[1])));
+  cx.strokeStyle=cs.getPropertyValue('--line');cx.fillStyle=cs.getPropertyValue('--mut');cx.font='11px sans-serif';cx.lineWidth=1;
+  for(let i=0;i<=2;i++){const y=4+(h-18)*i/2;cx.beginPath();cx.moveTo(0,y);cx.lineTo(w,y);cx.stroke();cx.fillText((mx*(1-i/2)).toFixed(0),2,y+12);}
+  [[0,'#2b7bd6'],[1,'#e0362c']].forEach(([k,c])=>{cx.strokeStyle=c;cx.lineWidth=2;cx.beginPath();
+    hist.forEach((p,i)=>{const x=w*i/399,y=4+(h-18)*(1-p[k]/mx);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();});
 }
 const motEls=[...document.querySelectorAll('#motors i')];
 let uiT=0,hT=0;
 function updUI(dt){
-uiT+=dt;hT+=dt;
-if(hT>=.05){hT=0;hist.push([S.p.y-GH,S.v.length()]);if(hist.length>400)hist.shift();}
-if(uiT<.1)return;uiT=0;
-$('tAlt').textContent=(S.p.y-GH).toFixed(1)+' m';
-$('tSpd').textContent=Math.hypot(S.v.x,S.v.z).toFixed(1)+' m/s';
-$('tBat').textContent=Math.round(S.bat*100)+'%';
-let h=(-S.yaw*180/Math.PI)%360;if(h<0)h+=360;$('tHdg').textContent=String(Math.round(h)%360).padStart(3,'0')+'°';
-const bf=$('batFill');bf.style.width=S.bat*100+'%';bf.style.background=S.bat<.25?'var(--acc)':'var(--ok)';
-motEls.forEach((e,i)=>{e.style.height=S.motors[i]*100+'%';e.classList.toggle('hi',S.motors[i]>.85)});
-const ws=wind.length();$('windTxt').textContent=ws.toFixed(1)+' m/s';
-$('windArrow').style.transform=`rotate(${Math.atan2(wind.x,-wind.z)*180/Math.PI}deg)`;
-const st=S.crashed?'추락 — '+S.why:S.task==='takeoff'?'이륙 중':S.task==='land'?'착륙 중':!S.armed?(S.bat<=0?'배터리 방전':'대기 (모터 정지)'):S.ground?'시동 — 지상':S.bat<.25?'비행 중 · 배터리 부족!':'비행 중';
-$('status').textContent='상태: '+st;
-$('rCount').textContent=(S.ring%ringPos.length)+' / '+ringPos.length+(S.ring>=ringPos.length?' · '+Math.floor(S.ring/ringPos.length)+'바퀴':'');
-$('rTime').textContent=(S.t0!=null&&S.ring%ringPos.length?'진행 '+(S.time-S.t0).toFixed(1)+'초':'')+(S.best?' 최고 '+S.best.toFixed(1)+'초':S.t0==null?'첫 링을 통과하면 시작':'');
-drawChart();
+  uiT+=dt;hT+=dt;
+  if(hT>=.05){hT=0;hist.push([S.p.y-GH,S.v.length()]);if(hist.length>400)hist.shift();}
+  if(uiT<.1)return;uiT=0;
+  $('tAlt').textContent=(S.p.y-GH).toFixed(1)+' m';
+  $('tSpd').textContent=Math.hypot(S.v.x,S.v.z).toFixed(1)+' m/s';
+  $('tBat').textContent=Math.round(S.bat*100)+'%';
+  let h=(-S.yaw*180/Math.PI)%360;if(h<0)h+=360;$('tHdg').textContent=String(Math.round(h)%360).padStart(3,'0')+'°';
+  const bf=$('batFill');bf.style.width=S.bat*100+'%';bf.style.background=S.bat<.25?'var(--acc)':'var(--ok)';
+  motEls.forEach((e,i)=>{e.style.height=S.motors[i]*100+'%';e.classList.toggle('hi',S.motors[i]>.85)});
+  const ws=wind.length();$('windTxt').textContent=ws.toFixed(1)+' m/s';
+  $('windArrow').style.transform=`rotate(${Math.atan2(wind.x,-wind.z)*180/Math.PI}deg)`;
+  const st=S.crashed?'추락 — '+S.why:S.task==='takeoff'?'이륙 중':S.task==='land'?'착륙 중':!S.armed?(S.bat<=0?'배터리 방전':'대기 (모터 정지)'):S.ground?'시동 — 지상':S.bat<.25?'비행 중 · 배터리 부족!':'비행 중';
+  $('status').textContent='상태: '+st;
+  $('rCount').textContent=(S.ring%ringPos.length)+' / '+ringPos.length+(S.ring>=ringPos.length?' · '+Math.floor(S.ring/ringPos.length)+'바퀴':'');
+  $('rTime').textContent=(S.t0!=null&&S.ring%ringPos.length?'진행 '+(S.time-S.t0).toFixed(1)+'초':'')+(S.best?' 최고 '+S.best.toFixed(1)+'초':S.t0==null?'첫 링을 통과하면 시작':'');
+  drawChart();
 }
+
+/* ---------- 루프 ---------- */
 const ro=new ResizeObserver(()=>{const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();});
 ro.observe(view);
 let last=performance.now();
 function frame(now){
-const dt=Math.min(.05,(now-last)/1000);last=now;
-readInput(dt);
-const n=Math.ceil(dt/(1/240));for(let i=0;i<n;i++)step(dt/n);
-drone.position.copy(S.p);drone.quaternion.copy(q);
-rotors.forEach((r,i)=>{r.rotation.y+=(i%3?1:-1)*S.motors[i]*dt*90;r.material.opacity=S.motors[i]>0.02?.35:.85;});
-updCam(dt);updUI(dt);
-renderer.render(scene,camera);
-requestAnimationFrame(frame);
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  readInput(dt);
+  const n=Math.ceil(dt/(1/240));for(let i=0;i<n;i++)step(dt/n);
+  drone.position.copy(S.p);drone.quaternion.copy(q);
+  rotors.forEach((r,i)=>{r.rotation.y+=(i%3?1:-1)*S.motors[i]*dt*90;r.material.opacity=S.motors[i]>0.02?.35:.85;});
+  updCam(dt);updUI(dt);
+  renderer.render(scene,camera);
+  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
+/* ---------- 새 버전 반영 시 설정 유지 ---------- */
+const hot=window.claude?.hot;
+const restore=d=>{if(!d||!d.cfg)return;for(const k of['wind','dir','gust','load']){if(d.cfg[k]!=null){$(k).value=d.cfg[k];$(k).dispatchEvent(new Event('input'));}}
+  if(d.cfg.mode){modeEl.value=d.cfg.mode;setMode();}if(d.cfg.cam)setCam(d.cfg.cam);};
+hot?.snapshot?.(()=>({cfg:{...cfg}}));
+if(hot?.ready)hot.ready(restore);else restore(hot?.data);
 }
 </script>
 </body>
